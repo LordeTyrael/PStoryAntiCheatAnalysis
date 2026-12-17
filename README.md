@@ -1,6 +1,6 @@
 PStory is a heavily customized PokeTibia (an OTClient-based Pokémon MMO). As of 10/12/2026, its client (`pstory_dx.exe`, also shipped as `pstory_client.exe`; x86-64 PE, 54,209,024 bytes, MSVC C++, link timestamp 2026-12-10 12:03:46 UTC) ships a self-policing anti-cheat against debugging, hooking and tampering.
 
-The guard runs from an autonomous lowest-priority thread on a randomised timer and watches debuggers, hooks, injected code, handles, threads, hidden modules, its own import table and its own integrity (§2). The orchestration and at least one pass (the image-integrity labels `text:` and `text-unreadable:`) sit in an encrypted code section that cannot be read statically (§7, §8), so neither server reporting nor a VM refusal can be assumed absent.
+The guard runs from an autonomous lowest-priority thread on a randomised timer and watches debuggers, hooks, injected code, handles, threads, hidden modules, its own import table and its own integrity (§2). The orchestration, at least one pass (the image-integrity labels `text:` and `text-unreadable:`) and the VM refusal sit in an encrypted code section that cannot be read statically (§7, §8); whether the server ever receives the recorded labels cannot be determined from the file.
 
 ## 1. Verdict Table
 
@@ -16,7 +16,7 @@ The guard runs from an autonomous lowest-priority thread on a randomised timer a
 | Process memory / hidden module scan | Present: walks its own address space, checks PE headers, reads mapped files from disk |
 | Module enumeration and metadata | Present: full paths, file SHA-256 and Authenticode status |
 | Process mitigation hardening | Present: extension-point, image-load and optional dynamic-code policies |
-| VM / sandbox detection | No plaintext indicators and no device/registry/MAC probe; `MessageBoxW/A` are bound, the encrypted layer cannot be read statically |
+| VM / sandbox detection | Present, enforced from the protected layer: the client refuses to run under a VM with a dialog whose text is not in plaintext; no VM strings, device/registry/MAC probe or hypervisor CPUID leaf in the plaintext code |
 | Device identity | Present: CNG SHA-256 over SMBIOS data plus a sealed local seed, domain-separated as `PStory.TrustedDevice.*` |
 | Single-instance / launch-path gate | Present: named mutex plus a `GetDriveTypeW` check on the volume that holds the image |
 | Server reporting | Not found in plaintext: no send call anywhere in the cluster |
@@ -128,7 +128,9 @@ The import dispatch is also obfuscated. The PE declares 470 imports across 17 DL
 
 ## 8. The VM Question
 
-A byte-level scan over the whole 54.2 MB file, ASCII and UTF-16LE, case-insensitive, returns zero for every plaintext indicator class:
+The client refuses to run inside a virtual machine. The refusal is a dialog from the client itself, `Sorry, this application cannot run under a Virtual Machine.`, shown at startup.
+
+That string is not in the file: a byte-level scan over the whole 54.2 MB image, ASCII and UTF-16LE, case-insensitive, returns zero for every plaintext indicator class:
 
 | indicator class | result |
 | --- | --- |
@@ -140,7 +142,7 @@ A byte-level scan over the whole 54.2 MB file, ASCII and UTF-16LE, case-insensit
 
 The only registry path literal in the image is `HARDWARE\DESCRIPTION\System\CentralProcessor\0` (CPU name, used by the device identity block in §9). The only firmware access is `GetSystemFirmwareTable('RSMB')` for SMBIOS, used by the same block. `GetAdaptersInfo` is not imported, there is no MAC OUI comparison, there is no `cpuid` hypervisor leaf query, and the anti-cheat cluster contains zero `cpuid` and zero `rdtsc` instructions. `MessageBoxW` and `MessageBoxA` are imported, but no plaintext code path references a refusal message.
 
-So: no VM check in the plaintext game and anti-cheat code; a refusal dialog inside the encrypted layer remains unreadable.
+So the VM check is real and lives in the protected layer: neither the check nor its message exists in the plaintext game or anti-cheat code, and the dialog text is encrypted at rest and decrypted at runtime. The byte scans above only show that the plaintext cluster does not do the blocking.
 
 A VM can also trip the plaintext checks for mundane reasons: a shared-folder or UNC launch fails the drive-type gate, restrictive container policies fail the mitigation policies, a network shim or proxy DLL displaces `send`/`recv`, a guest agent holding a handle to the game shows up as `handle:pid=`, a hypervisor mapping a PE image privately shows up as `mmap:`, and a hardware breakpoint left armed in any thread shows up as `dr7:`. None of those is a deliberate refusal.
 
@@ -194,6 +196,6 @@ The encrypted orchestrator both reads the context and appends to it, so the prot
 ## 12. Conclusion
 
 1. The client is a self-policing guard: a lowest-priority thread on a randomised timer enters a VM-protected orchestrator that runs the checks above; the orchestration, the image-integrity pass and the context consumer all live in the encrypted section, and the plaintext stages are components with no plaintext callers.
-2. There is no plaintext VM check, and the encrypted layer is large enough to host a refusal; static analysis can neither confirm nor exclude one, nor whether the server ever receives the recorded labels.
+2. The VM block is real: the client shows `Sorry, this application cannot run under a Virtual Machine.`, a string absent from the file, so both the check and its text live in the encrypted section. Whether the server ever receives the recorded labels is not observable from the image.
 3. Device identity is a CNG SHA-256 identity over SMBIOS plus a sealed local seed (`PStory.TrustedDevice.*`), serving the "trust this device" login flow, not a hardware ban hash. Privacy-wise the binary is clean: no keylogging, screen capture, window-title harvesting, injection, browser or wallet access or exfiltration endpoints; the sensitive imports are the self-scoped crash reporter, DPAPI and Qt's clipboard.
 4. Everything above is static: decompilation plus string and byte-pattern work on the image (sha256 `4c066a12c9aadd58365c5d9df09993b8083a466761ad83cf3da3d0852c84e006`). The encrypted sections were not decrypted, so per-API call counts are not claimed and anything behind that layer, including actual `MiniDumpWriteDump` use or server reporting, needs a dynamic check. `verifystatic.py` reproduces the hash, PE parse and byte scans on the file on disk.
