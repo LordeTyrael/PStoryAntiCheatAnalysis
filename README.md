@@ -140,7 +140,7 @@ That string is not in the file: a byte-level scan over the whole 54.2 MB image, 
 | `cannot run`, `application cannot`, `under a v` | 0 |
 | `Sorry` | 1 hit, unrelated (container UI string, `Sorry, not possible.`); the MPL license header only contains `not possible` |
 
-The only registry path literal in the image is `HARDWARE\DESCRIPTION\System\CentralProcessor\0` (CPU name, used by the device identity block in §9). The only firmware access is `GetSystemFirmwareTable('RSMB')` for SMBIOS, used by the same block. `GetAdaptersInfo` is not imported, there is no MAC OUI comparison, there is no `cpuid` hypervisor leaf query, and the anti-cheat cluster contains zero `cpuid` and zero `rdtsc` instructions. `MessageBoxW` and `MessageBoxA` are imported, but no plaintext code path references a refusal message.
+The only registry path literal in the image is `HARDWARE\DESCRIPTION\System\CentralProcessor\0` (CPU name, used by the device identity block in §9). The only firmware access is `GetSystemFirmwareTable('RSMB')` for SMBIOS, used by the same block. `GetAdaptersInfo` is not imported, there is no MAC OUI comparison, there is no `cpuid` hypervisor leaf query, and the anti-cheat cluster contains zero `cpuid` and zero `rdtsc` instructions. `MessageBoxW` and `MessageBoxA` are imported, but no plaintext code path references a refusal message. The entry point itself sits in the protected section (§7), so the startup path that shows the dialog is not in plaintext either.
 
 So the VM check is real and lives in the protected layer: neither the check nor its message exists in the plaintext game or anti-cheat code, and the dialog text is encrypted at rest and decrypted at runtime. The byte scans above only show that the plaintext cluster does not do the blocking.
 
