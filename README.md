@@ -6,7 +6,7 @@ PStory is a heavily customized PokeTibia (an OTClient-based Pokémon MMO). As of
 
 The guard runs from an autonomous lowest-priority thread on a randomised timer and watches debuggers, hooks, injected code, handles, threads, hidden modules, its own import table and its own integrity (§2). The orchestration and at least one pass (the image-integrity labels `text:` and `text-unreadable:`) sit in an encrypted code section that cannot be read statically (§7, §8), so neither server reporting nor a VM refusal can be assumed absent.
 
-1. Verdict Table
+## 1. Verdict Table
 
 | Category | Verdict |
 | --- | --- |
@@ -26,7 +26,7 @@ The guard runs from an autonomous lowest-priority thread on a randomised timer a
 | Server reporting | Not found in plaintext: no send call anywhere in the cluster |
 | Local enforcement | Not found in plaintext: a hit appends a label; nothing terminates the process |
 
-2. The Engine Is Autonomous
+## 2. The Engine Is Autonomous
 
 The client does not wait for the server to ask for anything. A small thread entry runs the watchdog and then tears the thread down.
 
@@ -62,7 +62,7 @@ A worker thread started by the cluster (once, guarded by a state byte in the con
 
 Every stage resolves its NT APIs through `GetProcAddress`, so the import table shows none of it: `NtQueryInformationProcess`, `NtQuerySystemInformation`, `NtQueryObject`, `CompareObjectHandles` and `NtQueryInformationThread` exist only as plain `.rdata` strings inside the label vocabulary. A shared accessor returns a table of resolved process and memory APIs (its slots behave as `OpenProcess` and `VirtualQueryEx`), and most stages call through it.
 
-3. Anti-Debug and the Blacklist
+## 3. Anti-Debug and the Blacklist
 
 The anti-debug stage appends a label per hit; the label strings are built from immediates, so they never appear as literals:
 
@@ -79,7 +79,7 @@ The blacklist is a table of 26 UTF-16 strings, stored as UTF-16 so a plain ASCII
 
 The process blacklist stage lowercases each `PROCESSENTRY32.szExeFile` with `towlower`, runs a case-insensitive substring test for `cheatengine` restricted to the first 11 characters, then compares against the table; a hit appends `process:<name>`. No other process or DLL name table exists in the image.
 
-4. The Anti-Hook Watchlist and the Import-Table Probe
+## 4. The Anti-Hook Watchlist and the Import-Table Probe
 
 The anti-hook stage walks a table of (module, function) pairs, resolves each with `GetModuleHandleW` plus `GetProcAddress`, then inspects the first bytes of the resolved entry point through the API table (the `VirtualQueryEx` slot): it requires the page to be `MEM_IMAGE` and decodes relative jumps, indirect jumps, `push imm32` plus `ret` stubs and `mov rax, imm64` plus `jmp` stubs to find the real target. If the target leaves the module that owns the export, the entry is reported as hooked.
 
@@ -93,7 +93,7 @@ A hit appends `hook:<name>` and the stage records metadata for the module that o
 
 The import-directory probe is a separate stage. It walks the PE import descriptors of the main module, and for each imported function not present in an expected list it appends `iat:` plus DLL name plus index. It looks for imports that should not be in the image, rather than for modified entry points.
 
-5. Memory, Thread, Handle and Module Scans
+## 5. Memory, Thread, Handle and Module Scans
 
 Memory scan. Calls `GetSystemInfo`, then walks its own address space region by region through the `VirtualQueryEx` slot, classifying every region (`image:`, `private:`, `mapped:`, `unknown:`, plus protection, size, base and mapped file). A region that is not an image yet starts with `MZ` and a valid `PE\0\0` header is labelled `mmap:`; when a PE is found the stage also opens the mapped file on disk and reads its first 0x400 bytes. A final pass emits `hidden:`.
 
@@ -103,7 +103,7 @@ Handle scan. Resolves `NtQuerySystemInformation`, `NtQueryObject` and `CompareOb
 
 Module pass. Calls `GetCurrentProcess()`, then a wrapper that fills a 0x2000-byte buffer with the process image path, then `GetModuleHandleW(0)` and the module list walker. Metadata (SHA-256 of the module file and Authenticode status) comes from the worker thread in §2.
 
-6. Process Mitigation Hardening
+## 6. Process Mitigation Hardening
 
 One routine, called once at startup from the CRT wrapper:
 
@@ -116,7 +116,7 @@ The verification stage re-reads both policies with `GetProcessMitigationPolicy` 
 
 Single-instance gate: the same routine builds `Local\PStory.Client.Instance.` plus an index (0 to 15) and calls `CreateMutexW(0, 0, name)`, keeping the first handle that does not raise `ERROR_ALREADY_EXISTS`. The check stage opens `Local\PStory.Client.Instance.0` through `.15` with `OpenMutexW(SYNCHRONIZE, FALSE, name)`, closes each handle it gets, and if the count exceeds 1 appends `instances:<count>`.
 
-7. The Protected Layer
+## 7. The Protected Layer
 
 The code is split across three executable sections: the main code section (about 29 MB, entropy 6.5) holding the client and the whole plaintext anti-cheat cluster; a second executable section (about 6.9 MB, entropy 7.26) holding encrypted or VM-protected code; and a third executable section (about 7.8 MB, entropy 7.36) holding the entry point, a TLS callback and runtime plumbing.
 
@@ -130,7 +130,7 @@ The orchestrator, the two stage stubs, the appender call site and the context re
 
 The import dispatch is also obfuscated. The PE declares 470 imports across 17 DLLs in a single import directory, with no delay-load and no bound imports, so the inventory is exhaustive. Calls in the decompiled code go through small thunks, and the pointer table behind them has a valid name pointer in only 298 of its 470 slots; the rest hold non-pointer data.
 
-8. The VM Question
+## 8. The VM Question
 
 A byte-level scan over the whole 54.2 MB file, ASCII and UTF-16LE, case-insensitive, returns zero for every plaintext indicator class:
 
@@ -148,7 +148,7 @@ So: no VM check in the plaintext game and anti-cheat code; a refusal dialog insi
 
 A VM can also trip the plaintext checks for mundane reasons: a shared-folder or UNC launch fails the drive-type gate, restrictive container policies fail the mitigation policies, a network shim or proxy DLL displaces `send`/`recv`, a guest agent holding a handle to the game shows up as `handle:pid=`, a hypervisor mapping a PE image privately shows up as `mmap:`, and a hardware breakpoint left armed in any thread shows up as `dr7:`. None of those is a deliberate refusal.
 
-9. What It Collects, and What It Does Not
+## 9. What It Collects, and What It Does Not
 
 Device identity. The client builds a per-machine identity with Windows CNG (`BCryptOpenAlgorithmProvider(L"SHA256")`), domain-separated with five prefixes: `PStory.TrustedDevice.Seed.v1`, `.SealedSeed.v1`, `.Credential.v1`, `.Context.v1` and `.Id.v1`. The identity builder reads SMBIOS through a dynamic `GetSystemFirmwareTable('RSMB', 0, ...)` lookup and its parser (whose only failure string is `smbios_record_strings_unterminated`), combines it with a locally sealed seed managed by the seed store (files `\seed.bin` and `\seed.lock` under a directory obtained through `WTHelperProvDataFromStateData`), and hashes the result with the `Id.v1` and `Credential.v1` prefixes. The context hash builder checks the API host `https://pstory-live-api-c4c019aee2cb.herokuapp.com` before using its input. The login layer on top of it carries a `trustedDeviceToken` and the error strings `trusted_device_failed`, `trusted_device_pending`, `trusted_device_revoked` and the registry key `TrustedDevices` / `PStory trusted device`: it is a "remember this device" login token, not a hardware ban hash.
 
@@ -171,7 +171,7 @@ Imported but sensitive, bound without a confirmed live call site for each (treat
 - `CryptUnprotectData` / `CryptProtectData` (DPAPI, fits the sealed seed store), `OpenClipboard` / `GetClipboardData` / `SetClipboardData` / `GetClipboardSequenceNumber` (Qt clipboard, text only, on demand) and `GetForegroundWindow` / `GetWindowThreadProcessId` (no confirmed call site in the cluster).
 - `RegSetValueExW` / `RegCreateKeyExW`: registry writes exist (settings, trusted device store); no `CurrentVersion\Run`, `Winlogon` or `Shell\Open\Command` strings, so no persistence.
 
-10. Where the Results Go
+## 10. Where the Results Go
 
 The evidence in plaintext says the results are recorded and nothing in plaintext sends them:
 
@@ -181,7 +181,7 @@ The evidence in plaintext says the results are recorded and nothing in plaintext
 
 The encrypted orchestrator both reads the context and appends to it, so the protected layer is where reporting or enforcement would be wired. What it does with the labels cannot be read statically, and whether the server receives `debug:*` / `hook:` / `text:*` labels is not observable from this image.
 
-11. What Was Searched For and NOT Found
+## 11. What Was Searched For and NOT Found
 
 | technique | search method | result |
 | --- | --- | --- |
@@ -195,12 +195,12 @@ The encrypted orchestrator both reads the context and appends to it, so the prot
 | `PStory.HardwareBan`, `hardware_id_*` | byte scan | absent |
 | `ReadProcessMemory`, `VirtualQuery`, `WSAConnect`, `CompareObjectHandles`, all `Nt*` | import table | absent from the IAT; present only as strings resolved at runtime |
 
-12. Conclusion
+## 12. Conclusion
 
 1. The client is a self-policing guard: a lowest-priority thread on a randomised timer enters a VM-protected orchestrator that runs the checks above; the orchestration, the image-integrity pass and the context consumer all live in the encrypted section, and the plaintext stages are components with no plaintext callers.
 2. There is no plaintext VM check, and the encrypted layer is large enough to host a refusal; static analysis can neither confirm nor exclude one, nor whether the server ever receives the recorded labels.
 3. Device identity is a CNG SHA-256 identity over SMBIOS plus a sealed local seed (`PStory.TrustedDevice.*`), serving the "trust this device" login flow, not a hardware ban hash. Privacy-wise the binary is clean: no keylogging, screen capture, window-title harvesting, injection, browser or wallet access or exfiltration endpoints; the sensitive imports are the self-scoped crash reporter, DPAPI and Qt's clipboard.
 
-Method note
+## Method note
 
 Analysed image sha256 `4c066a12c9aadd58365c5d9df09993b8083a466761ad83cf3da3d0852c84e006`. Decompilation against a live project database, plus string and byte-pattern work done directly on the file, because UTF-16 tables, split immediates, `GetProcAddress`-resolved APIs and an encrypted orchestration layer are all invisible to a plain `strings` pass and to an import-table review. Because the import dispatch is obfuscated, per-API call counts cannot be read off the IAT and static xref analysis on IAT slots returns nothing; no call counts are claimed anywhere above, only import presence (exact) and call sites observed in decompiled code. The encrypted sections were not decrypted; everything said about them is limited to what can be seen from outside (sizes, entropy, entry point, TLS callback, the stubs and the two call sites into the plaintext cluster). Confirming actual use of `MiniDumpWriteDump`, anything behind the encrypted layer, or whether the server receives the labels needs a dynamic check. A companion script, `verifystatic.py`, reproduces the hash, PE parse and byte scans on the file on disk.
