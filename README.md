@@ -2,7 +2,7 @@
 >
 > *Because I will show how to do it in another document.*
 
-PStory is a heavily customized PokeTibia (an OTClient-based Pokémon MMO). As of 15/12/2026, its client (`pstory_dx.exe`, also shipped as `pstory_client.exe`; x86-64 PE, 54,209,024 bytes, MSVC C++, link timestamp 2026-12-10 12:03:46 UTC) ships a self-policing anti-cheat against debugging, hooking and tampering.
+PStory is a heavily customized PokeTibia (an OTClient-based Pokémon MMO). As of 10/12/2026, its client (`pstory_dx.exe`, also shipped as `pstory_client.exe`; x86-64 PE, 54,209,024 bytes, MSVC C++, link timestamp 2026-12-10 12:03:46 UTC) ships a self-policing anti-cheat against debugging, hooking and tampering.
 
 The guard runs from an autonomous lowest-priority thread on a randomised timer and watches debuggers, hooks, injected code, handles, threads, hidden modules, its own import table and its own integrity (§2). The orchestration and at least one pass (the image-integrity labels `text:` and `text-unreadable:`) sit in an encrypted code section that cannot be read statically (§7, §8), so neither server reporting nor a VM refusal can be assumed absent.
 
